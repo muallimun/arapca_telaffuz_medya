@@ -1,0 +1,53 @@
+name: Clean Atasozleri WAV Files
+
+on:
+  workflow_dispatch:
+    inputs:
+      delete_all_wav_in_atasozleri:
+        description: "MP3 karsiligi olmasa bile klasordeki tum .wav dosyalarini sil (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+jobs:
+  clean-wav:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Remove target .wav files safely
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGETS=(
+            "public/sesler/atasozleri/erkek"
+            "public/sesler/atasozleri/kadin"
+          )
+          DELETED=0
+
+          for dir in "${TARGETS[@]}"; do
+            [ -d "$dir" ] || continue
+            while IFS= read -r -d '' wav_file; do
+              mp3_file="${wav_file%.wav}.mp3"
+              if [ "${{ inputs.delete_all_wav_in_atasozleri }}" = "true" ] || [ -f "$mp3_file" ]; then
+                git rm -f -- "$wav_file"
+                DELETED=$((DELETED + 1))
+              fi
+            done < <(find "$dir" -maxdepth 1 -type f -name "*.wav" -print0)
+          done
+
+          echo "Silinen .wav dosya sayisi: $DELETED"
+
+          if [ "$DELETED" -gt 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(audio): remove atasozleri .wav files replaced by .mp3"
+            git push origin main
+          else
+            echo "Silinecek hedef .wav dosyasi bulunamadi."
+          fi
